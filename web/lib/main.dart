@@ -51,7 +51,8 @@ Json mergeLayout(Json baseline,Json local,Json remote){
 }
 bool layoutSlot(Json p,String user)=>val(p,'name')==layoutPlaylistName&&
   val(p,'owner').toLowerCase()==user.toLowerCase()&&val(p,'songCount')=='0'&&
-  val(p,'public')=='false'&&val(p,'readonly')!='true'&&val(p,'id').isNotEmpty;
+  // Navidrome omits the public field when false. Explicit true is never accepted.
+  (p['public']==null||val(p,'public')=='false')&&val(p,'readonly')!='true'&&val(p,'id').isNotEmpty;
 bool hiddenLayoutPlaylist(Json p,String user)=>layoutSlot(p,user)&&
   (val(p,'comment').startsWith(layoutCommentPrefix)||val(p,'comment').isEmpty);
 String encodeLayout(Json data){

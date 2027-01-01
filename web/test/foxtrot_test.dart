@@ -7,10 +7,11 @@ class LayoutServer extends Navi {
   Json? record;
   int creates=0,writes=0;
   bool disconnect=false;
+  Json wire()=>{...record!}..removeWhere((k,v)=>k=='public'&&v==false);
   @override Future<Json> get(String endpoint,[Map<String,dynamic> params=const {}]) async {
     if(disconnect)throw StateError('offline');
-    if(endpoint=='getPlaylists')return {'playlists':{'playlist':[if(record!=null){...record!}]}};
-    if(endpoint=='getPlaylist')return {'playlist':{...record!}};
+    if(endpoint=='getPlaylists')return {'playlists':{'playlist':[if(record!=null)wire()]}};
+    if(endpoint=='getPlaylist')return {'playlist':wire()};
     throw StateError('Unexpected get');
   }
   @override Future<Json> post(String endpoint,Map<String,dynamic> params,{String? clientName}) async {
@@ -18,7 +19,7 @@ class LayoutServer extends Navi {
     if(endpoint=='createPlaylist'){
       creates++;
       record={'id':'settings','name':params['name'],'owner':'alice','public':true,'songCount':0,'comment':''};
-      return {'playlist':{...record!}};
+      return {'playlist':wire()};
     }
     if(endpoint=='updatePlaylist'){
       if(params['comment']!=null){
@@ -70,6 +71,7 @@ void main() {
   test('Only a private, empty, owned technical playlist is hidden', () {
     final p={'name':layoutPlaylistName,'id':'x','owner':'Alice','public':false,'songCount':0,'comment':layoutCommentPrefix};
     expect(hiddenLayoutPlaylist(p,'alice'),isTrue);
+    expect(hiddenLayoutPlaylist({...p}..remove('public'),'alice'),isTrue);
     expect(hiddenLayoutPlaylist({...p,'public':true},'alice'),isFalse);
     expect(hiddenLayoutPlaylist({...p,'songCount':1},'alice'),isFalse);
     expect(hiddenLayoutPlaylist(p,'bob'),isFalse);
