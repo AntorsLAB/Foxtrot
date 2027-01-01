@@ -1,0 +1,2 @@
+# Foxtrot macOS app
+Complete native Flutter project, version 1.0.19. Generated binary previews use Flutter 3.50.4 and Xcode 27 in GitHub Actions. The bundle identity is unchanged. For local builds run `flutter pub get`, `flutter test`, and `flutter build macos --release`. For the versioned DMG run `bash ../macos-update/build-macos.sh "$PWD" "$HOME/Desktop"`. Preview builds are ad hoc signed, not notarized for public distribution. Never commit signing keys or user-specific credentials.

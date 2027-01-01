@@ -6,6 +6,8 @@ on:
     paths:
       - 'web/**'
       - 'windows/**'
+      - 'macos-app/**'
+      - 'macos-update/**'
       - 'release-kit/**'
       - '.github/workflows/build-preview.yml'
   workflow_dispatch:
@@ -18,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  FLUTTER_VERSION: '3.50.0'
+  FLUTTER_VERSION: '3.50.4'
   FOXTROT_DONATION_EMAIL: ${{ vars.FOXTROT_DONATION_EMAIL }}
 
 jobs:
@@ -84,3 +86,73 @@ jobs:
             ${{ runner.temp }}/foxtrot-windows-dist/pubspec.lock
           if-no-files-found: error
           retention-days: 30
+
+  macos:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build and test macOS distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter --version
+          flutter config --no-analytics
+          xcodebuild -version
+          (cd macos-app && flutter pub get && flutter test)
+          mkdir -p "$RUNNER_TEMP/foxtrot-macos-dist"
+          bash macos-update/build-macos.sh "$GITHUB_WORKSPACE/macos-app" "$RUNNER_TEMP/foxtrot-macos-dist"
+      - name: Publish CI artifact (not notarized)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Foxtrot-macOS-preview
+          path: ${{ runner.temp }}/foxtrot-macos-dist/*.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+  draft:
+    name: Prepare release draft (not publicly published)
+    if: github.ref == 'refs/heads/main'
+    needs: [web, windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Foxtrot-*-preview
+          path: release-assets
+      - name: Prepare versioned release draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+)\+.*/\1/p' web/pubspec.yaml)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          for spec in windows/pubspec.yaml macos-app/pubspec.yaml; do
+            [[ "$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+)\+.*/\1/p' "$spec")" == "$version" ]]
+          done
+          tag="v$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; not overwriting any assets."
+            exit 0
+          fi
+          assets=()
+          for name in "Foxtrot-$version-macOS.dmg" "Foxtrot-$version-Windows-x64-Setup.exe" "Foxtrot-$version-Windows-x64.zip" "Foxtrot-$version-Web-site.zip" "Foxtrot-$version-Web-NAS.zip"; do
+            match="$(find release-assets -type f -name "$name" -print)"
+            [[ -f "$match" ]]
+            assets+=("$match")
+          done
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Foxtrot $version" --notes "Automated build preview. Do not publish before validating installers, signing releases and completing macOS notarization."

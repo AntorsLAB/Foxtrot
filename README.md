@@ -15,7 +15,7 @@ queue, playback counts and media controls. Your music stays on your server.
 
 | Platform | Source/build instructions |
 | --- | --- |
-| macOS | [macOS update](macos-update/README.txt) — requires an existing Foxtrot source project |
+| macOS | [macOS full project](macos-app/README.md) · [existing installation update](macos-update/README.txt) |
 | Windows x64 | [Windows source](windows/README.txt) |
 | Synology / other Docker NAS | [Web source](web/README.txt) |
 | Release maintenance | [Signed update kit](release-kit/README.md) |
@@ -25,6 +25,9 @@ compiled installers have not yet been published or validated on each target.
 The desktop app can discover new versions but automatic in-place installation
 is not active yet. The optional NAS updater prototype verifies signed static
 bundles and retains the previous site. iOS and CarPlay are future projects.
+
+## Automated previews
+GitHub Actions builds and tests all three platforms. When all succeed it prepares a release draft for review; unsigned packages are not automatically published.
 
 ## Downloads
 Compiled releases, once tested and published, will appear under
