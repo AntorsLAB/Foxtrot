@@ -1,0 +1,2 @@
+# Foxtrot
+Simple Navidrome Player
