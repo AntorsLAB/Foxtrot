@@ -155,7 +155,7 @@ if (flutter_controller_ && flutter_controller_->engine() &&
         }
     }
     New-Item -ItemType Directory -Path $dist | Out-Null
-    $portable = Join-Path $dist 'Foxtrot-1.0.19-Windows-x64'
+    $portable = Join-Path $dist 'Foxtrot-1.0.20-Windows-x64'
     Copy-Item -LiteralPath $release -Destination $portable -Recurse
     Copy-Item -LiteralPath $lock -Destination (Join-Path $dist 'pubspec.lock')
     Compress-Archive -LiteralPath $portable -DestinationPath "$portable.zip"
@@ -179,7 +179,7 @@ if (flutter_controller_ && flutter_controller_->engine() &&
             if ($LASTEXITCODE -ne 0) {
                 Write-Warning 'Creazione installer non riuscita; la versione portatile rimane disponibile.'
             } else {
-                Write-Host "Installer: $(Join-Path $dist 'Foxtrot-1.0.19-Windows-x64-Setup.exe')"
+                Write-Host "Installer: $(Join-Path $dist 'Foxtrot-1.0.20-Windows-x64-Setup.exe')"
             }
         } else {
             Write-Host 'Inno Setup 6 non presente: creata solo la versione portatile.'

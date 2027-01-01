@@ -8,8 +8,8 @@
 [Setup]
 AppId=AntorsLAB.Foxtrot
 AppName=Foxtrot
-AppVersion=1.0.19
-AppVerName=Foxtrot 1.0.19
+AppVersion=1.0.20
+AppVerName=Foxtrot 1.0.20
 AppPublisher=AntorsLAB
 DefaultDirName={autopf}\AntorsLAB\Foxtrot
 DefaultGroupName=Foxtrot
@@ -19,7 +19,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir={#OutputDir}
-OutputBaseFilename=Foxtrot-1.0.19-Windows-x64-Setup
+OutputBaseFilename=Foxtrot-1.0.20-Windows-x64-Setup
 SetupIconFile=assets\foxtrot.ico
 UninstallDisplayIcon={app}\foxtrot.exe
 Compression=lzma2

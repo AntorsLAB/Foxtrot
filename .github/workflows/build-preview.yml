@@ -133,10 +133,13 @@ jobs:
         with:
           pattern: Foxtrot-*-preview
           path: release-assets
+      - name: Test signed NAS updater
+        run: python3 release-kit/test-updater.py
       - name: Prepare versioned release draft
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          FOXTROT_RELEASE_SIGNING_KEY: ${{ secrets.FOXTROT_RELEASE_SIGNING_KEY }}
         run: |
           set -euo pipefail
           version="$(sed -nE 's/^version: *([0-9]+\.[0-9]+\.[0-9]+)\+.*/\1/p' web/pubspec.yaml)"
@@ -155,4 +158,17 @@ jobs:
             [[ -f "$match" ]]
             assets+=("$match")
           done
+          # Publish checksums with the draft; unsigned checksums alone are not update authorization.
+          mkdir -p "$RUNNER_TEMP/foxtrot-release"
+          for file in "${assets[@]}"; do cp "$file" "$RUNNER_TEMP/foxtrot-release/"; done
+          (cd "$RUNNER_TEMP/foxtrot-release" && sha256sum Foxtrot-* > SHA256SUMS.txt)
+          assets+=("$RUNNER_TEMP/foxtrot-release/SHA256SUMS.txt")
+          if [[ -n "${FOXTROT_RELEASE_SIGNING_KEY:-}" ]]; then
+            umask 077
+            keyfile="$(mktemp)"
+            trap 'rm -f "$keyfile"' EXIT
+            printf '%s\n' "$FOXTROT_RELEASE_SIGNING_KEY" > "$keyfile"
+            python3 release-kit/sign-release.py "$version" "$RUNNER_TEMP/foxtrot-release" --key "$keyfile"
+            assets+=("$RUNNER_TEMP/foxtrot-release/release-manifest.json" "$RUNNER_TEMP/foxtrot-release/release-manifest.sig")
+          fi
           gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Foxtrot $version" --notes "Automated build preview. Do not publish before validating installers, signing releases and completing macOS notarization."

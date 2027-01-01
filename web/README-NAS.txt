@@ -1,4 +1,4 @@
-FOXTROT WEB 1.0.19 — AntorsLAB
+FOXTROT WEB 1.0.20 — AntorsLAB
 Edizione browser per Synology, UGREEN e altri NAS Docker.
 Stesso account Navidrome, stessa coda condivisa (come Foxtrot desktop).
 Foxtrot non memorizza le credenziali: il gestore password del browser
@@ -6,7 +6,7 @@ può proporre il salvataggio dopo l’accesso. Foxtrot conserva solo preferenze 
 associate a un identificativo hash di server/account. Non è un server musicale.
 
 INSTALLAZIONE (dopo aver creato il pacchetto sul Mac)
-1. Estrai Foxtrot-1.0.19-Web-NAS.zip nella cartella Docker del NAS.
+1. Estrai Foxtrot-1.0.20-Web-NAS.zip nella cartella Docker del NAS.
    Es. /volume1/docker/foxtrot-web. Mantieni i file dotfile (.env).
 2. In Container Manager > Progetto > Crea, scegli la cartella estratta
    e il compose.yaml. In alternativa via SSH nella cartella:

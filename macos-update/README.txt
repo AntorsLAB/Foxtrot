@@ -1,6 +1,6 @@
-FOXTROT — AntorsLAB — 1.0.19 (build 33) — macOS
+FOXTROT — AntorsLAB — 1.0.20 (build 34) — macOS
 Aggiornamento dalla 1.0.9, 1.0.10, 1.0.11, 1.0.12 o 1.0.13 (anche Fix 1) o 1.0.14 o 1.0.15 o 1.0.16.
-NOVITÀ 1.0.19
+NOVITÀ 1.0.20
 - Memorizza la modalità Home per account, prima di caricare gli album.
 - Canale release GitHub AntorsLAB/Foxtrot.
 
@@ -62,14 +62,14 @@ NOVITÀ 1.0.12
 
 
 Estrarre in Download, chiudere Foxtrot:
-  bash "$HOME/Downloads/foxtrot-1.0.19-update/install.sh"
+  bash "$HOME/Downloads/foxtrot-1.0.20-update/install.sh"
 L'installer verifica la sorgente esatta della 1.0.9, 1.0.10, 1.0.11, 1.0.12 o 1.0.13 (anche Fix 1) o 1.0.14, crea un backup e
 ripristina la versione precedente in caso di errori di analisi.
 Collaudo:
   cd "$HOME/Developer/foxtrot"
   flutter run -d macos --release
 DMG:
-  bash "$HOME/Downloads/foxtrot-1.0.19-update/build-macos.sh"
+  bash "$HOME/Downloads/foxtrot-1.0.20-update/build-macos.sh"
 Per la futura distribuzione GitHub, configurare FOXTROT_RELEASE_REPO
 prima della build. Il controllo segnala le nuove release e apre la loro
 pagina; non installa automaticamente. Build locale non notarizzata.

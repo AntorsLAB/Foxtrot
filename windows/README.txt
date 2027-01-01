@@ -1,10 +1,10 @@
 FOXTROT — Simple Navidrome Player — AntorsLAB
-1.0.19+33 / Windows x64 — PACCHETTO SORGENTE
+1.0.20+34 / Windows x64 — PACCHETTO SORGENTE
 
-Stessa base applicativa della 1.0.19 macOS, con adattatori Windows per
+Stessa base applicativa della 1.0.20 macOS, con adattatori Windows per
 audio, tasti multimediali, credenziali e memoria. Nessuna modifica al Mac.
 
-NOVITÀ 1.0.19
+NOVITÀ 1.0.20
 - Memorizza la modalità Home per account, prima di caricare gli album.
 - Canale release GitHub AntorsLAB/Foxtrot.
 
@@ -89,9 +89,9 @@ compilazione precedente non occorre reinstallare questi strumenti.
 3. Attendi analisi, test e build Release. Lo script crea una cartella
    build-project nuova e non sovrascrive progetti o dist preesistenti.
 4. Nella cartella dist trovi:
-     Foxtrot-1.0.19-Windows-x64-Setup.exe (se Inno Setup disponibile)
-     Foxtrot-1.0.19-Windows-x64.zip
-     Foxtrot-1.0.19-Windows-x64\foxtrot.exe (cartella portable completa)
+     Foxtrot-1.0.20-Windows-x64-Setup.exe (se Inno Setup disponibile)
+     Foxtrot-1.0.20-Windows-x64.zip
+     Foxtrot-1.0.20-Windows-x64\foxtrot.exe (cartella portable completa)
    L'installer propone Programmi\AntorsLAB\Foxtrot e richiede elevazione
    solo durante l'installazione. L'AppId resta AntorsLAB.Foxtrot.
    Se una vecchia installazione è ancora in AppData, disinstallala prima.

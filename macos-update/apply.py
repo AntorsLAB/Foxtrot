@@ -11,6 +11,7 @@ helpers=[target/'lib'/name for name in ('downloads_io.dart','downloads_stub.dart
 if not all(f.is_file() for f in (main,pub,window,*entitlements)):
     sys.exit('Progetto Foxtrot non trovato o incompleto.')
 supported={
+    '5c48dffeb61911bcab35bf7ac9ed7ac0f4a400c2853de9c35fd016e7cbe8b35b':'1.0.19+33',
     'c5ba78bba9a78299047291d5270f15dbc407fd8bc322b64b789fafbf915917c2':'1.0.16+30',
     'f622956686064e82eff754c7cfaebab477963d0d4a0f2f1ceffa77d7a3ccd110':'1.0.15+29',
     'e27f6487b65e6f28aa74e6acf6585cae9dfeaaef0d2cf7eb088d4ba79ccd3fe4':'1.0.14+28',
@@ -22,15 +23,15 @@ supported={
     '4cb7aa02949399844dfd6df0c14968d891e59d0a503cab28865f8c8f0c43580a':'1.0.10+24'}
 previous=supported.get(hashlib.sha256(main.read_bytes()).hexdigest())
 if previous is None:
-    sys.exit('Sorgente non riconosciuta (1.0.9–1.0.16): nessun file modificato.')
+    sys.exit('Sorgente non riconosciuta (1.0.9–1.0.19): nessun file modificato.')
 if wave.exists() or any(p.is_symlink() for p in helpers):
     sys.exit('Moduli inattesi: nessun file modificato.')
-if previous in ('1.0.14+28','1.0.15+29','1.0.16+30'):
+if previous in ('1.0.14+28','1.0.15+29','1.0.16+30','1.0.19+33'):
     if not all(p.is_file() and p.read_bytes()==(root/p.name).read_bytes() for p in helpers):
         sys.exit('Moduli download diversi dalla versione attesa: nessun file modificato.')
 elif any(p.exists() for p in helpers):
     sys.exit('Moduli download inattesi: nessun file modificato.')
-updated,n=re.subn(r'^version:[ \t]*'+re.escape(previous)+r'[ \t]*$', 'version: 1.0.19+33',pub.read_text(),count=1,flags=re.M)
+updated,n=re.subn(r'^version:[ \t]*'+re.escape(previous)+r'[ \t]*$', 'version: 1.0.20+34',pub.read_text(),count=1,flags=re.M)
 if n!=1:sys.exit('Versione pubspec non corrispondente alla sorgente.')
 if not re.search(r'^  url_launcher:',updated,re.M):
     updated,count=re.subn(r'^dependencies:[ \t]*$', 'dependencies:\n  url_launcher: ^6.3.2',updated,count=1,flags=re.M)

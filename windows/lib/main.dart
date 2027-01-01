@@ -22,7 +22,101 @@ Json obj(dynamic x) => x is Map ? Map<String,dynamic>.from(x) : {};
 String val(Json x, String key, [String fallback = '']) => x[key]?.toString() ?? fallback;
 const amber = Color(0xffed8739);
 const panel = Color(0xff202328);
-const foxtrotVersion='1.0.19';
+const foxtrotVersion='1.0.20';
+// One private, empty playlist stores UI preferences via the standard
+// Subsonic playlist comment API. It is not a music playlist.
+const layoutPlaylistName='Foxtrot · Impostazioni [sync-7e42-v1]';
+const layoutCommentPrefix='Foxtrot-layout-v1:';
+const layoutKeys=['homeType','favoriteKind','panels','orders','grids','columns'];
+const layoutLimit=48*1024;
+bool layoutEqual(dynamic a,dynamic b){
+  if(a is Map&&b is Map)return a.length==b.length&&a.keys.every((k)=>b.containsKey(k)&&layoutEqual(a[k],b[k]));
+  if(a is List&&b is List)return a.length==b.length&&List.generate(a.length,(i)=>layoutEqual(a[i],b[i])).every((v)=>v);
+  return a==b;
+}
+Json copyLayout(Json data)=>obj(jsonDecode(jsonEncode(data)));
+Json layoutOnly(Json data)=>{for(final k in layoutKeys)if(data.containsKey(k))k:data[k]};
+// Carry only locally changed fields onto the latest server record, so a change
+// to the Home tab cannot overwrite a column resized on a different device.
+Json mergeLayout(Json baseline,Json local,Json remote){
+  final result=copyLayout(remote);
+  for(final key in {...baseline.keys,...local.keys}){
+    if(layoutEqual(baseline[key],local[key])&&baseline.containsKey(key)==local.containsKey(key))continue;
+    if(!local.containsKey(key)){result.remove(key);continue;}
+    final old=baseline[key],next=local[key],other=remote[key];
+    if(next is Map&&(old is Map||old==null)){
+      result[key]=mergeLayout(obj(old),obj(next),obj(other));
+    }else{result[key]=next;}
+  }
+  return copyLayout(result);
+}
+bool layoutSlot(Json p,String user)=>val(p,'name')==layoutPlaylistName&&
+  val(p,'owner').toLowerCase()==user.toLowerCase()&&val(p,'songCount')=='0'&&
+  val(p,'public')=='false'&&val(p,'readonly')!='true'&&val(p,'id').isNotEmpty;
+bool hiddenLayoutPlaylist(Json p,String user)=>layoutSlot(p,user)&&
+  (val(p,'comment').startsWith(layoutCommentPrefix)||val(p,'comment').isEmpty);
+String encodeLayout(Json data){
+  final comment=layoutCommentPrefix+jsonEncode(layoutOnly(data));
+  if(utf8.encode(comment).length>layoutLimit)throw const FormatException('Layout too large');
+  return comment;
+}
+Json decodeLayout(String comment){
+  if(!comment.startsWith(layoutCommentPrefix)||utf8.encode(comment).length>layoutLimit)throw const FormatException('Unknown layout record');
+  final data=jsonDecode(comment.substring(layoutCommentPrefix.length));
+  if(data is! Map||!data.keys.every((k)=>layoutKeys.contains(k))||
+    !const ['random','newest','recent'].contains(data['homeType'])||
+    !['panels','orders','grids','columns'].every((k)=>data[k] is Map))throw const FormatException('Invalid layout');
+  return copyLayout(obj(data));
+}
+class SharedLayoutStore {
+  SharedLayoutStore(this.n);
+  final Navi n;
+  Future<Json> _readSlot(String id) async {
+    final p=obj((await n.get('getPlaylist',{'id':id}))['playlist']);
+    if(val(p,'id')!=id||!layoutSlot(p,n.user)||rows(p['entry']).isNotEmpty)throw StateError('Layout playlist is not private and empty');
+    return p;
+  }
+  Future<Json?> read() async {
+    final listings=await n.get('getPlaylists');
+    if(listings['playlists'] is! Map)throw const FormatException('Invalid playlists response');
+    final candidates=rows(obj(listings['playlists'])['playlist']).where((p)=>val(p,'name')==layoutPlaylistName&&val(p,'owner').toLowerCase()==n.user.toLowerCase()).toList();
+    if(candidates.isEmpty)return null;
+    if(candidates.length!=1)throw StateError('Duplicate layout playlists');
+    final p=await _readSlot(val(candidates.single,'id'));
+    decodeLayout(val(p,'comment')); // do not adopt unmarked or damaged records
+    return p;
+  }
+  Future<Json> sync(Json local,Json? baseline) async {
+    final remote=await read();
+    if(remote!=null){
+      final latest=decodeLayout(val(remote,'comment'));
+      if(baseline==null)return latest; // first use on another device: server wins
+      final merged=mergeLayout(baseline,local,latest);
+      if(layoutEqual(merged,latest))return latest;
+      // Re-read before writing. There is no compare-and-swap in Subsonic;
+      // verify afterwards, and never retry a conflicting write blindly.
+      final id=val(remote,'id');
+      final fresh=await _readSlot(id);
+      if(val(fresh,'comment')!=val(remote,'comment'))throw StateError('Concurrent layout update');
+      final comment=encodeLayout(merged);
+      await n.post('updatePlaylist',{'playlistId':id,'public':'false','comment':comment});
+      if(val(await _readSlot(id),'comment')!=comment)throw StateError('Layout write not verified');
+      return merged;
+    }
+    final comment=encodeLayout(local);
+    final created=obj((await n.post('createPlaylist',{'name':layoutPlaylistName}))['playlist']);
+    final id=val(created,'id');
+    if(id.isEmpty||val(created,'name')!=layoutPlaylistName||val(created,'owner').toLowerCase()!=n.user.toLowerCase()||val(created,'songCount')!='0')throw StateError('Layout playlist creation not verified');
+    // Set privacy before storing preferences in the comment.
+    await n.post('updatePlaylist',{'playlistId':id,'public':'false'});
+    await _readSlot(id);
+    await n.post('updatePlaylist',{'playlistId':id,'public':'false','comment':comment});
+    if(val(await _readSlot(id),'comment')!=comment)throw StateError('Layout creation not verified');
+    return local;
+  }
+}
+
+
 String savedHomeType(dynamic value)=>const ['random','newest','recent'].contains(value)?value as String:'random';
 // Navidrome supports one shared queue per account. Prefer index-based
 // addressing when advertised; legacy servers identify the current song by ID.
@@ -758,6 +852,7 @@ class _LibraryState extends State<Library> {
     sessionLifecycle=AppLifecycleListener(
       onStateChange:(state){if(state!=ui.AppLifecycleState.resumed&&sharedOwner)unawaited(saveListeningSession());},
       onExitRequested:() async {
+        try{await preferenceWrites.timeout(const Duration(seconds:3));}catch(_){}
         try{
           if(sharedOwner||sharedClaim){
             await saveListeningSession().timeout(const Duration(seconds:3));
@@ -782,6 +877,7 @@ class _LibraryState extends State<Library> {
   int historyStartedAt=0,seekingCount=0;
   Future<void> announcementWrites=Future<void>.value();
   bool queueOpen=false;
+  bool preferredQueueOpen=false;
   bool replacementPending=false;
   Json? detachedNext;
   final Object queueSelectionRegion=Object();
@@ -803,7 +899,7 @@ class _LibraryState extends State<Library> {
   Future<void> checkUpdates({bool manual=false}) async {
     if(checkingUpdates||!mounted)return;
     if(!releaseConfigured||releaseSuffix==null){
-      if(manual)notice('Canale degli aggiornamenti non ancora configurato.');
+      if(manual)notice(kIsWeb?'La versione Web viene aggiornata sul NAS.':'Canale degli aggiornamenti non ancora configurato.');
       return;
     }
     checkingUpdates=true;
@@ -1049,25 +1145,25 @@ class _LibraryState extends State<Library> {
   List<OrderRule> get activeRules=>savedOrders[scope]??defaultRules;
   bool get gridMode=>tracks?false:savedGrid[scope]??true;
   List<OrderRule> decodeRules(dynamic v)=>rows(v).where((x)=>val(x,'key').isNotEmpty).take(4).map((x)=>OrderRule(val(x,'key'),x['asc']!=false)).toList();
-  Future<void> initializePreferences() async {
-    await readPreferences();
+  late final SharedLayoutStore sharedLayout=SharedLayoutStore(n);
+  String layoutStatus='Sincronizzazione impostazioni…';
+  Json? layoutBaseline;
+  Json layoutSnapshot()=>copyLayout({'homeType':homeType,'favoriteKind':favoriteKind,
+    'orders':savedOrders.map((k,r)=>MapEntry(k,r.map((x)=>{'key':x.key,'asc':x.ascending}).toList())),
+    'grids':savedGrid,'panels':{'left':sidebarWidth,'right':queueWidth,'preview':previewFraction,'queueOpen':preferredQueueOpen,'coverTile':coverTile},'columns':columnSizes});
+  void applyLayout(Json data){
     if(!mounted)return;
-    setState(()=>preferencesReady=true);
-    await load();
-  }
-  Future<void> readPreferences() async {
-    try{
-      final bytes=await images.read(preferenceKey)??await images.read(preferenceKey.replaceFirst('ui-v016-','ui-v015-'));if(bytes==null||!mounted)return;
-      final data=obj(jsonDecode(utf8.decode(bytes)));
       setState((){
         homeType=savedHomeType(data['homeType']);
+        favoriteKind=const ['artist','album','song'].contains(data['favoriteKind'])?data['favoriteKind'] as String:'song';
+        savedOrders.clear();savedGrid.clear();columnSizes.clear();
         final sizes=obj(data['panels']);
         double size(String key,double fallback,double low,double high){
           final v=double.tryParse(val(sizes,key));
           return v!=null&&v.isFinite?v.clamp(low,high).toDouble():fallback;
         }
         sidebarWidth=size('left',198,150,360);queueWidth=size('right',340,320,620);previewFraction=size('preview',.46,.25,.75);
-        queueOpen=sizes['queueOpen']==true;
+        preferredQueueOpen=sizes['queueOpen']==true;queueOpen=preferredQueueOpen;
         final oldAlbum=size('albumTile',205,150,320);
         coverTile=size('coverTile',oldAlbum!=205?oldAlbum:size('artistTile',205,150,320),150,320);
         for(final e in obj(data['columns']).entries){
@@ -1090,14 +1186,61 @@ class _LibraryState extends State<Library> {
           else if(orderFields.containsKey(mode))savedOrders['section:3']=[OrderRule(mode,data['trackAscending']!=false)];
         }
       });
-      if(more&&activeRules.isNotEmpty&&!loadingMore)unawaited(completeTrackSort());
+  }
+  void setLayoutStatus(String text){if(mounted&&text!=layoutStatus)setState(()=>layoutStatus=text);}
+  Future<void> cacheLayout(Json data) async {
+    final bytes=Uint8List.fromList(utf8.encode(jsonEncode({...data,if(layoutBaseline!=null)'syncBaseline':layoutBaseline})));
+    try{await images.put(preferenceKey,bytes);}catch(_){}
+  }
+  Future<void> initializePreferences() async {
+    try{
+      final bytes=await images.read(preferenceKey)??await images.read(preferenceKey.replaceFirst('ui-v016-','ui-v015-'));
+      if(bytes!=null&&mounted){
+        final data=obj(jsonDecode(utf8.decode(bytes)));
+        applyLayout(data);
+        if(data['syncBaseline'] is Map)layoutBaseline=layoutOnly(obj(data['syncBaseline']));
+      }
     }catch(_){}
+    if(!mounted)return;
+    final initial=layoutSnapshot();
+    try{
+      final shared=await sharedLayout.sync(initial,layoutBaseline);
+      if(!mounted)return;
+      applyLayout(shared);
+      layoutBaseline=layoutSnapshot();
+      await cacheLayout(layoutBaseline!);
+      setLayoutStatus('Impostazioni condivise · Navidrome');
+    }catch(_){
+      if(!mounted)return;
+      layoutBaseline??=initial;
+      setLayoutStatus('Impostazioni non sincronizzate · riprova nelle impostazioni');
+    }
+    if(!mounted)return;
+    setState(()=>preferencesReady=true);
+    await load();
   }
   Future<void> preferenceWrites=Future<void>.value();
-  Future<void> savePreferences() {
+  Future<void> savePreferences({bool pull=false}) {
     if(!preferencesReady)return Future<void>.value();
-    final bytes=Uint8List.fromList(utf8.encode(jsonEncode({'homeType':homeType,'orders':savedOrders.map((k,r)=>MapEntry(k,r.map((x)=>{'key':x.key,'asc':x.ascending}).toList())),'grids':savedGrid,'panels':{'left':sidebarWidth,'right':queueWidth,'preview':previewFraction,'queueOpen':queueOpen,'coverTile':coverTile},'columns':columnSizes})));
-    preferenceWrites=preferenceWrites.then((_)=>images.put(preferenceKey,bytes)).catchError((Object _){});return preferenceWrites;
+    final snapshot=layoutSnapshot();
+    preferenceWrites=preferenceWrites.then((_) async {
+      await cacheLayout(snapshot); // keep pending changes if the server is offline
+      if(!mounted)return;
+      try{
+        final shared=await sharedLayout.sync(snapshot,layoutBaseline);
+        if(pull&&mounted&&layoutEqual(snapshot,layoutSnapshot())){
+          applyLayout(shared);
+          layoutBaseline=layoutSnapshot();
+          await cacheLayout(layoutBaseline!);
+          if(mounted)await load();
+        }else{
+          layoutBaseline=snapshot;
+          await cacheLayout(snapshot);
+        }
+        setLayoutStatus('Impostazioni condivise · Navidrome');
+      }catch(_){setLayoutStatus('Impostazioni non sincronizzate · riprova nelle impostazioni');}
+    });
+    return preferenceWrites;
   }
   String? genre;
   Color coverTint=const Color(0xff292424);
@@ -1349,7 +1492,7 @@ class _LibraryState extends State<Library> {
         paged=true;
         result=rows(obj((await n.get('search3',{'query':search.text.trim(),'artistCount':'0','albumCount':'0','songCount':'100','songOffset':'$offset'}))['searchResult3'])['song']);
       }else if(section==4){
-        result=rows(obj((await n.get('getPlaylists'))['playlists'])['playlist']);
+        result=rows(obj((await n.get('getPlaylists'))['playlists'])['playlist']).where((p)=>!hiddenLayoutPlaylist(p,val(p,'owner'))).toList();
       }else{
         result=rows(obj((await n.get('getStarred2'))['starred2'])[favoriteKind]);
       }
@@ -1421,7 +1564,7 @@ class _LibraryState extends State<Library> {
   Future<void> back() async {
     if(mutating||navigationHistory.isEmpty)return;
     final previous=navigationHistory.removeLast();
-    final oldHomeType=homeType;
+    final oldHomeType=homeType,oldFavoriteKind=favoriteKind;
     debounce?.cancel();generation++;
     setState((){
       resetPreview();selected.clear();anchor=null;selecting=false;
@@ -1434,7 +1577,7 @@ class _LibraryState extends State<Library> {
       if(MediaQuery.sizeOf(context).width<1000){queueOpen=false;}
       _visibleKey='';
     });
-    if(homeType!=oldHomeType)unawaited(savePreferences());
+    if(homeType!=oldHomeType||favoriteKind!=oldFavoriteKind)unawaited(savePreferences());
     var g=generation;
     if(previous.reload){
       final pending=load();g=generation;await pending;
@@ -1688,7 +1831,7 @@ class _LibraryState extends State<Library> {
     try{await n.get('createPlaylist',{'name':name});invalidateHistory(4);notice('Playlist creata');if(mounted)navigate(4);}catch(e){notice('Creazione non riuscita: ${safeError(e)}');}
   }
   Future<({String? id,String? name})?> pickPlaylist() async {
-    final lists=rows(obj((await n.get('getPlaylists'))['playlists'])['playlist']).where((x)=>val(x,'readonly')!='true'&&val(x,'id').isNotEmpty).toList();
+    final lists=rows(obj((await n.get('getPlaylists'))['playlists'])['playlist']).where((p)=>!hiddenLayoutPlaylist(p,val(p,'owner'))).toList().where((x)=>val(x,'readonly')!='true'&&val(x,'id').isNotEmpty).toList();
     if(!mounted)return null;
     final choice=await showDialog<({String? id,String? name})>(context:context,builder:(ctx)=>SimpleDialog(title:const Text('Aggiungi alla playlist'),children:[
       SimpleDialogOption(onPressed:()=>Navigator.pop(ctx,(id:null,name:'')),child:const Row(children:[Icon(Icons.playlist_add,color:amber),SizedBox(width:12),Text('Nuova playlist…',style:TextStyle(color:amber,fontWeight:FontWeight.w600))])),
@@ -1870,7 +2013,7 @@ class _LibraryState extends State<Library> {
     final affected=<String>{};
     try{
       notice('Ricerca nelle tue playlist…');
-      final listings=rows(obj((await n.get('getPlaylists'))['playlists'])['playlist']);
+      final listings=rows(obj((await n.get('getPlaylists'))['playlists'])['playlist']).where((p)=>!hiddenLayoutPlaylist(p,val(p,'owner'))).toList();
       final candidates=listings.where(ownsPlaylist).map((x)=>val(x,'id')).where((id)=>id.isNotEmpty).toSet();
       // No modifications until membership and permissions have been verified.
       final playlistIds=candidates.toList();
@@ -2023,7 +2166,7 @@ class _LibraryState extends State<Library> {
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Annulla')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Elimina'))]));
       if(ok!=true||!mounted)return;
       confirmed=true;
-      final fresh=rows(obj((await n.get('getPlaylists'))['playlists'])['playlist']);
+      final fresh=rows(obj((await n.get('getPlaylists'))['playlists'])['playlist']).where((p)=>!hiddenLayoutPlaylist(p,val(p,'owner'))).toList();
       final byId={for(final x in fresh)val(x,'id'):x};
       if(!mounted)return;
       for(final entry in targets.entries){
@@ -2611,7 +2754,7 @@ class _LibraryState extends State<Library> {
         if(mutating)const SizedBox.square(dimension:20,child:CircularProgressIndicator(strokeWidth:2)),
         if(playlistRoot)IconButton(onPressed:mutating?null:createPlaylist,tooltip:'Nuova playlist',icon:const Icon(Icons.add,color:amber)),
         if(!kIsWeb&&playlistInfo!=null&&ownsPlaylist(playlistInfo!))IconButton(onPressed:mutating?null:()=>changeArtwork(playlistInfo!,'playlist'),tooltip:'Cambia copertina playlist',icon:const Icon(Icons.image_outlined)),
-        if(favoriteRoot)for(final k in ['artist','album','song'])ChoiceChip(label:Text(k=='artist'?'Artisti':k=='album'?'Album':'Brani'),selected:favoriteKind==k,onSelected:mutating?null:(_){if(favoriteKind==k)return;rememberScreen();setState(()=>favoriteKind=k);load();}),
+        if(favoriteRoot)for(final k in ['artist','album','song'])ChoiceChip(label:Text(k=='artist'?'Artisti':k=='album'?'Album':'Brani'),selected:favoriteKind==k,onSelected:mutating?null:(_){if(favoriteKind==k)return;rememberScreen();setState(()=>favoriteKind=k);unawaited(savePreferences());load();}),
         TextButton.icon(onPressed:mutating?null:customSortDialog,icon:const Icon(Icons.sort,size:18),label:Text(orderSummary)),
         if(playlistWritable&&activeRules.isNotEmpty&&search.text.trim().isEmpty)TextButton.icon(onPressed:mutating?null:savePlaylistOrder,icon:const Icon(Icons.save_outlined,size:18),label:const Text('Salva ordine')),
         if(!tracks)IconButton(tooltip:grid?'Vista tabella':'Vista griglia',onPressed:(){setState((){savedGrid[scope]=!grid;resetPreview();});syncPreviewSelection();unawaited(savePreferences());},icon:Icon(grid?Icons.table_rows_outlined:Icons.grid_view_rounded)),
@@ -2763,7 +2906,7 @@ class _LibraryState extends State<Library> {
   }
   void showVolume()=>showDialog<void>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(title:const Text('Volume'),content:SizedBox(width:340,child:preciseVolume(refresh:()=>refresh((){}))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Chiudi'))])));
   void showQueue(){
-    setState((){queueOpen=!queueOpen;queueSelected.clear();queueAnchor=null;});unawaited(savePreferences());
+    setState((){queueOpen=!queueOpen;preferredQueueOpen=queueOpen;queueSelected.clear();queueAnchor=null;});unawaited(savePreferences());
     WidgetsBinding.instance.addPostFrameCallback((_){
       if(mounted)(queueOpen?queueFocus:rowsFocus).requestFocus();
     });
@@ -2982,6 +3125,9 @@ class _LibraryState extends State<Library> {
     }catch(_){notice('Apri Impostazioni di Sistema → Suono → Uscita.');}
   }
   void settings()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(scrollable:true,title:const Text('Impostazioni'),content:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[Text('Utente: ${n.user}'),const SizedBox(height:8),Text('Server: ${n.base.host}:${n.base.port}'),const SizedBox(height:10),const Text('Foxtrot $foxtrotVersion · AntorsLAB'),const Divider(),
+      const Text('Impostazioni condivise',style:TextStyle(fontWeight:FontWeight.w600)),
+      Text(layoutStatus),
+      TextButton.icon(onPressed:preferencesReady?(){Navigator.pop(ctx);unawaited(savePreferences(pull:true));}:null,icon:const Icon(Icons.sync),label:const Text('Sincronizza impostazioni')),const Divider(),
       const Text('Uscita audio',style:TextStyle(fontWeight:FontWeight.w600)),
       const Text('Segui uscita di sistema'),
       if(!kIsWeb&&defaultTargetPlatform==TargetPlatform.macOS)TextButton.icon(onPressed:openSoundSettings,icon:const Icon(Icons.speaker_outlined),label:const Text('Scegli nelle impostazioni macOS')),

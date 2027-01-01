@@ -2,7 +2,88 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:foxtrot/main.dart';
 import 'package:foxtrot/windows_media.dart';
 
+// Two clients using the same account see a single simulated server record.
+class LayoutServer extends Navi {
+  LayoutServer():super(Uri.parse('https://example.invalid'), 'alice','test');
+  Json? record;
+  int creates=0,writes=0;
+  bool disconnect=false;
+  @override Future<Json> get(String endpoint,[Map<String,dynamic> params=const {}]) async {
+    if(disconnect)throw StateError('offline');
+    if(endpoint=='getPlaylists')return {'playlists':{'playlist':[if(record!=null){...record!}]}};
+    if(endpoint=='getPlaylist')return {'playlist':{...record!}};
+    throw StateError('Unexpected get');
+  }
+  @override Future<Json> post(String endpoint,Map<String,dynamic> params,{String? clientName}) async {
+    if(disconnect)throw StateError('offline');
+    if(endpoint=='createPlaylist'){
+      creates++;
+      record={'id':'settings','name':params['name'],'owner':'alice','public':true,'songCount':0,'comment':''};
+      return {'playlist':{...record!}};
+    }
+    if(endpoint=='updatePlaylist'){
+      if(params['comment']!=null){
+        expect(record!['public'],isFalse);
+        expect(params.containsKey('songIdToAdd'),isFalse);
+        writes++;
+        record!['comment']=params['comment'];
+      }
+      record!['public']=params['public']=='true';
+      return {};
+    }
+    throw StateError('Unexpected post');
+  }
+}
+
 void main() {
+  test('Shared settings seed, restore, merge, and fail closed', () async {
+    final server=LayoutServer();
+    final mac=SharedLayoutStore(server),pc=SharedLayoutStore(server);
+    final defaults={'homeType':'random','favoriteKind':'song','panels':{'left':198},'orders':{},'grids':{},'columns':{}};
+    final initial={...defaults,'homeType':'newest'};
+    expect(await mac.sync(initial,null),initial);
+    expect(server.creates,1);
+    expect(await pc.sync(defaults,null),initial);
+    final resized={...initial,'panels':{'left':270}};
+    await pc.sync(resized,initial);
+    final changed={...initial,'homeType':'recent'};
+    final merged=await mac.sync(changed,initial);
+    expect(merged['panels'],{'left':270});
+    expect(merged['homeType'],'recent');
+    expect(server.creates,1);
+    server.record!['songCount']=1;
+    final writes=server.writes;
+    await expectLater(mac.sync(defaults,changed),throwsStateError);
+    expect(server.writes,writes);
+    server.disconnect=true;
+    await expectLater(pc.sync(defaults,initial),throwsStateError);
+    expect(server.creates,1);
+  });
+
+  test('Shared settings merge changes without overwriting unrelated preferences', () {
+    final base={'homeType':'random','panels':{'left':198,'right':340},'grids':{'section:1':true}};
+    final local={'homeType':'newest','panels':{'left':198,'right':340},'grids':{'section:1':true}};
+    final remote={'homeType':'random','panels':{'left':250,'right':340},'grids':{'section:1':false}};
+    expect(mergeLayout(base,local,remote),{'homeType':'newest','panels':{'left':250,'right':340},'grids':{'section:1':false}});
+    expect(remote['homeType'],'random');
+    expect(mergeLayout({'orders':{'album':[]}}, {'orders':{}}, {'orders':{'album':[],'artist':[]}}),{'orders':{'artist':[]}});
+  });
+  test('Only a private, empty, owned technical playlist is hidden', () {
+    final p={'name':layoutPlaylistName,'id':'x','owner':'Alice','public':false,'songCount':0,'comment':layoutCommentPrefix};
+    expect(hiddenLayoutPlaylist(p,'alice'),isTrue);
+    expect(hiddenLayoutPlaylist({...p,'public':true},'alice'),isFalse);
+    expect(hiddenLayoutPlaylist({...p,'songCount':1},'alice'),isFalse);
+    expect(hiddenLayoutPlaylist(p,'bob'),isFalse);
+    expect(hiddenLayoutPlaylist({...p,'comment':'music'},'alice'),isFalse);
+  });
+  test('Shared layout wire format excludes credentials and rejects unknown records', () {
+    final data={'homeType':'recent','panels':{},'orders':{},'grids':{},'columns':{},'password':'secret'};
+    final encoded=encodeLayout(data);
+    expect(encoded, isNot(contains('secret')));
+    expect(decodeLayout(encoded),layoutOnly(data));
+    expect(()=>decodeLayout('ordinary playlist'),throwsFormatException);
+  });
+
   test('Home preference accepts only the three supported modes', () {
     for(final value in ['random','newest','recent']){expect(savedHomeType(value),value);}
     for(final value in [null,'','invalid',17]){expect(savedHomeType(value),'random');}
@@ -85,10 +166,10 @@ void main() {
     expect(guard.accept('play',source:'SMTC',nowMs:910),isTrue);
   });
   test('Release number matches stable desktop packages', () {
-    expect(foxtrotVersion, '1.0.19');
-    expect(newerRelease('v1.0.19'), isFalse);
+    expect(foxtrotVersion, '1.0.20');
+    expect(newerRelease('v1.0.20'), isFalse);
     expect(newerRelease('1.0.8'), isFalse);
-    expect(newerRelease('v1.0.20'), isTrue);
+    expect(newerRelease('v1.0.21'), isTrue);
     expect(newerRelease('2.0.0-beta.1'), isFalse);
     expect(releaseVersion('v1.0.10'), [1, 0, 10]);
   });

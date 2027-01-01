@@ -1,7 +1,7 @@
 name: foxtrot
 description: Foxtrot - Simple Navidrome Player by AntorsLAB
 publish_to: 'none'
-version: 1.0.19+33
+version: 1.0.20+34
 environment:
   sdk: '>=3.14.0 <4.0.0'
   flutter: '>=3.50.0'

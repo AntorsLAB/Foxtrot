@@ -24,17 +24,24 @@ test -s build/web/media-session.js
 OUT="${1:-$HOME/Desktop}"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
-NAME="Foxtrot-1.0.19-Web-NAS"
+NAME="Foxtrot-1.0.20-Web-NAS"
 mkdir "$WORK/$NAME"
 cp -R "$ROOT/deploy-template/." "$WORK/$NAME/"
 cp -R build/web "$WORK/$NAME/site"
 chmod +x "$WORK/$NAME/05-validate-upstream.sh"
 # For this workplace use case no persistent offline app cache.
 rm -f "$WORK/$NAME/site/flutter_service_worker.js"
-printf '{"version":"1.0.19"}\n' > "$WORK/$NAME/site/version.json"
-(cd "$WORK/$NAME/site" && zip -qr "$WORK/Foxtrot-1.0.19-Web-site.zip" . -x '.*' '*/.*')
-mv "$WORK/Foxtrot-1.0.19-Web-site.zip" "$OUT/"
+printf '{"version":"1.0.20"}\n' > "$WORK/$NAME/site/version.json"
+(cd "$WORK/$NAME/site" && zip -qr "$WORK/Foxtrot-1.0.20-Web-site.zip" . -x '.*' '*/.*')
+mv "$WORK/Foxtrot-1.0.20-Web-site.zip" "$OUT/"
 cp "$ROOT/README-NAS.txt" "$WORK/$NAME/"
+# Include the dormant, signed updater kit; no private key or service is enabled by default.
+if [[ -f "$ROOT/../release-kit/update-web.py" ]]; then
+  mkdir "$WORK/$NAME/release-kit"
+  for f in Dockerfile update-web.py compose.updater.yaml default.conf.updater.template 05-validate-upstream.updater.sh README.md; do
+    cp "$ROOT/../release-kit/$f" "$WORK/$NAME/release-kit/"
+  done
+fi
 (cd "$WORK" && zip -qr "$NAME.zip" "$NAME" && unzip -tq "$NAME.zip")
 mv "$WORK/$NAME.zip" "$OUT/$NAME.zip"
 echo "Pacchetto NAS: $OUT/$NAME.zip"
