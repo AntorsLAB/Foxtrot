@@ -1,0 +1,16 @@
+# Optional, only after signed release channel is configured.
+services:
+  foxtrot-web:
+    volumes:
+      - ./content:/usr/share/nginx/html:ro
+      - ./default.conf.updater.template:/etc/nginx/templates/default.conf.template:ro
+      - ./05-validate-upstream.updater.sh:/docker-entrypoint.d/05-validate-upstream.sh:ro
+  foxtrot-updater:
+    build: ./release-kit
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ./content:/content:rw
+      - ./keys:/keys:ro

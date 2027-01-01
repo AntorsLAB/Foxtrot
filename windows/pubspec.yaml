@@ -1,0 +1,27 @@
+name: foxtrot
+description: Foxtrot - Simple Navidrome Player by AntorsLAB
+publish_to: 'none'
+version: 1.0.19+33
+environment:
+  sdk: '>=3.14.0 <4.0.0'
+  flutter: '>=3.50.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  url_launcher: ^6.3.2
+  http: ^1.6.0
+  crypto: ^3.0.7
+  just_audio: 0.10.6
+  just_audio_windows: 0.2.4
+  smtc_windows: 1.1.0
+  ffi: ^2.1.4
+  file_selector: ^1.1.0
+  path_provider: ^2.1.7
+  flutter_secure_storage: 11.2.0
+  shared_preferences: ^2.5.0
+  window_manager: 0.5.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true

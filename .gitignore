@@ -1,0 +1,13 @@
+**/.dart_tool/
+**/build/
+**/build-project/
+**/dist/
+**/__pycache__/
+**/.foxtrot-backup-*/
+**/pubspec_overrides.yaml
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.key
+**/.env
+!web/deploy-template/.env

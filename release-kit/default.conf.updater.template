@@ -1,0 +1,47 @@
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html/current;
+    index index.html;
+    server_tokens off;
+    access_log off;
+    error_log /dev/stderr crit;
+    client_max_body_size 16m;
+
+    # Never cache credential-bearing requests or expose URLs via referrers.
+    add_header Cache-Control "no-store" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'" always;
+
+    location = /healthz { default_type text/plain; return 200 "ok\n"; }
+
+    # Only the endpoints the Foxtrot client actually uses are proxied.
+    location ~ ^/rest/(ping|getOpenSubsonicExtensions|getPlayQueue|getPlayQueueByIndex|savePlayQueue|savePlayQueueByIndex|getAlbum|getAlbumList2|getArtist|getArtists|getGenres|getPlaylist|getPlaylists|getSong|getStarred2|search3|scrobble|createPlaylist|updatePlaylist|deletePlaylist|star|unstar|setRating|getCoverArt|stream)\.view$ {
+        limit_except GET POST { deny all; }
+        proxy_pass ${NAVIDROME_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $proxy_host;
+        proxy_set_header Cookie "";
+        proxy_set_header Authorization "";
+        proxy_set_header X-Forwarded-For "";
+        proxy_set_header X-Forwarded-Proto "";
+        proxy_buffering off;
+        proxy_request_buffering on;
+        proxy_read_timeout 180s;
+        proxy_send_timeout 60s;
+        proxy_hide_header Set-Cookie;
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_hide_header Cache-Control;
+        proxy_hide_header Expires;
+        proxy_hide_header Referrer-Policy;
+        proxy_intercept_errors off;
+    }
+    location /rest/ { return 404; }
+    location /api/ { return 404; }
+    location /auth/ { return 404; }
+    location ~ /\. { return 404; }
+    location / { try_files $uri $uri/ =404; }
+}
