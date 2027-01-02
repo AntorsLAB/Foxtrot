@@ -38,3 +38,13 @@ Do not post Navidrome credentials, private server addresses or authentication
 tokens in Issues.
 
 Copyright AntorsLAB. No open-source license has been selected yet.
+
+## Sostieni Foxtrot / Support Foxtrot
+
+Foxtrot è gratuito e senza pubblicità. Se ti piace, puoi sostenere volontariamente il suo sviluppo. Nessun obbligo e nessuna funzione riservata ai donatori.
+
+Foxtrot is free and ad-free. If you enjoy it, donations are optional and do not unlock any features.
+
+**[Fai una donazione con PayPal / Donate via PayPal](https://www.paypal.com/cgi-bin/webscr?cmd=_donations&business=antors68%40gmail.com&item_name=Support+Foxtrot+-+AntorsLAB)**
+
+Destinatario / Recipient: `antors68@gmail.com` · Grazie per il tuo supporto / Thank you for your support · AntorsLAB.
